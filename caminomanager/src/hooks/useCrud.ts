@@ -41,6 +41,23 @@ function accentVariants(term: string): string[] {
   return Array.from(variants);
 }
 
+/** Escape PostgreSQL LIKE/ILIKE wildcards (`\`, `%`, `_`) so user input matches literally. */
+export function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, (char) => `\\${char}`);
+}
+
+/**
+ * Quote a filter value for PostgREST `.or(...)` expressions so reserved
+ * syntax characters (`,`, `(`, `)`, `.`, `"`, `\`) cannot inject operators.
+ */
+export function quotePostgrestValue(value: string): string {
+  return `"${value.replace(/[\\"]/g, (char) => `\\${char}`)}"`;
+}
+
+function buildOrIlikeCondition(field: string, term: string): string {
+  return `${field}.ilike.${quotePostgrestValue(`%${escapeLikePattern(term)}%`)}`;
+}
+
 export interface ForeignKeyRelation {
   foreignKey: string;
   tableName: string;
@@ -181,7 +198,7 @@ export function useCrud<T extends BaseEntity>({
                   const { data: relatedData } = await supabase
                     .from(fkSearch.tableName)
                     .select('id')
-                    .ilike(fkSearch.displayField, `%${term}%`);
+                    .ilike(fkSearch.displayField, `%${escapeLikePattern(term)}%`);
 
                   if (relatedData) {
                     relatedData.forEach(item => foreignKeyIds.add(item.id));
@@ -202,7 +219,7 @@ export function useCrud<T extends BaseEntity>({
                 if (regularFields.length > 0) {
                   terms.forEach(term => {
                     regularFields.forEach(field => {
-                      allConditions.push(`${field}.ilike.%${term}%`);
+                      allConditions.push(buildOrIlikeCondition(field, term));
                     });
                   });
                 }
@@ -214,7 +231,7 @@ export function useCrud<T extends BaseEntity>({
                 }
               } else if (regularFields.length > 0) {
                 const conditions = terms.flatMap(term =>
-                  regularFields.map(field => `${field}.ilike.%${term}%`)
+                  regularFields.map(field => buildOrIlikeCondition(field, term))
                 );
                 query = query.or(conditions.join(','));
               }
@@ -222,14 +239,14 @@ export function useCrud<T extends BaseEntity>({
               console.error('Error searching foreign key fields:', err);
               if (regularFields.length > 0) {
                 const conditions = terms.flatMap(term =>
-                  regularFields.map(field => `${field}.ilike.%${term}%`)
+                  regularFields.map(field => buildOrIlikeCondition(field, term))
                 );
                 query = query.or(conditions.join(','));
               }
             }
           } else if (regularFields.length > 0) {
             const conditions = terms.flatMap(term =>
-              regularFields.map(field => `${field}.ilike.%${term}%`)
+              regularFields.map(field => buildOrIlikeCondition(field, term))
             );
             query = query.or(conditions.join(','));
           }

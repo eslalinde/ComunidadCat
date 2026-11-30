@@ -225,8 +225,17 @@ describe('useCrud con React Query real', () => {
     act(() => result.current.setSearch('Medellín'));
     await waitFor(() => expect(calls.or).toHaveBeenCalled());
     const filter = calls.or.mock.lastCall?.[0] as string;
-    expect(filter).toContain('name.ilike.%Medellín%');
-    expect(filter).toContain('name.ilike.%Medellin%');
+    expect(filter).toContain('name.ilike."%Medellín%"');
+    expect(filter).toContain('name.ilike."%Medellin%"');
+  });
+
+  it('escapa caracteres reservados de PostgREST y comodines LIKE en búsquedas', async () => {
+    const { result } = setup();
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    act(() => result.current.setSearch(String.raw`50%"),id.gt.0,x\y_z`));
+    await waitFor(() => expect(calls.or).toHaveBeenCalled());
+    const filter = calls.or.mock.lastCall?.[0] as string;
+    expect(filter).toContain(String.raw`name.ilike."%50\\%\"),id.gt.0,x\\\\y\\_z%"`);
   });
 
   it('expone los errores de lectura y permite limpiar el mensaje', async () => {
