@@ -24,7 +24,9 @@ import Link from "next/link";
 import { BrandLogo } from "@/components/ui/brand-logo";
 import { Spinner } from "@/components/ui/spinner";
 
-const MIN_PASSWORD_LENGTH = 6;
+const MIN_PASSWORD_LENGTH = 8;
+
+const hasLetterAndDigit = (value: string) => /[a-zA-Z]/.test(value) && /\d/.test(value);
 
 const signupSchema = z
   .object({
@@ -33,7 +35,10 @@ const signupSchema = z
       .string()
       .min(1, "Escribe tu correo electrónico")
       .email("Revisa el formato del correo (ej. nombre@dominio.com)"),
-    password: z.string().min(MIN_PASSWORD_LENGTH, `Usa al menos ${MIN_PASSWORD_LENGTH} caracteres`),
+    password: z
+      .string()
+      .min(MIN_PASSWORD_LENGTH, `Usa al menos ${MIN_PASSWORD_LENGTH} caracteres`)
+      .refine(hasLetterAndDigit, "Incluye al menos una letra y un número"),
     confirmPassword: z.string().min(1, "Repite la contraseña para confirmarla"),
   })
   .refine((data) => data.password === data.confirmPassword, {
@@ -197,7 +202,14 @@ export default function SignupPage() {
                     <FormControl>
                       <PasswordInput autoComplete="new-password" {...field} />
                     </FormControl>
-                    <PasswordRequirement met={field.value.length >= MIN_PASSWORD_LENGTH} />
+                    <div className="space-y-1">
+                      <PasswordRequirement met={field.value.length >= MIN_PASSWORD_LENGTH}>
+                        Mínimo {MIN_PASSWORD_LENGTH} caracteres
+                      </PasswordRequirement>
+                      <PasswordRequirement met={hasLetterAndDigit(field.value)}>
+                        Al menos una letra y un número
+                      </PasswordRequirement>
+                    </div>
                   </FormItem>
                 )}
               />
@@ -259,7 +271,7 @@ export default function SignupPage() {
   );
 }
 
-function PasswordRequirement({ met }: { met: boolean }) {
+function PasswordRequirement({ met, children }: { met: boolean; children: React.ReactNode }) {
   return (
     <FormDescription
       data-met={met}
@@ -270,7 +282,7 @@ function PasswordRequirement({ met }: { met: boolean }) {
         className="size-3 shrink-0 opacity-40 transition-opacity data-[met=true]:opacity-100"
         data-met={met}
       />
-      Mínimo {MIN_PASSWORD_LENGTH} caracteres
+      {children}
       <span className="sr-only">{met ? "(cumplido)" : "(pendiente)"}</span>
     </FormDescription>
   );
